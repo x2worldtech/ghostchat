@@ -95,18 +95,36 @@ export interface EncryptedMessage {
     timestamp: bigint;
     senderId: string;
 }
+export interface GroupMessage {
+    id: string;
+    content: string;
+    timestamp: bigint;
+    senderId: string;
+}
 export type ChatId = string;
 export type InviteToken = string;
+export type GroupId = string;
 export interface backendInterface {
     checkInviteToken(inviteToken: InviteToken): Promise<boolean>;
     createChat(username: string): Promise<[ChatId, InviteToken]>;
+    createGroup(groupName: string, username: string): Promise<[GroupId, InviteToken]>;
     getChatInfo(chatId: ChatId, username: string): Promise<{
         participants: Array<string>;
         createdAt: bigint;
         messageCount: bigint;
     }>;
+    getGroupByToken(inviteToken: InviteToken): Promise<GroupId>;
+    getGroupInfo(groupId: GroupId): Promise<{
+        participants: Array<string>;
+        name: string;
+        createdAt: bigint;
+        messageCount: bigint;
+    }>;
+    getGroupMessages(groupId: GroupId): Promise<Array<GroupMessage>>;
     getMessages(chatId: ChatId, username: string): Promise<Array<EncryptedMessage>>;
     joinChat(inviteToken: InviteToken, username: string): Promise<ChatId>;
+    joinGroup(inviteToken: InviteToken, username: string): Promise<GroupId>;
+    sendGroupMessage(groupId: GroupId, username: string, content: string): Promise<void>;
     sendMessage(chatId: ChatId, username: string, ciphertext: string): Promise<void>;
 }
 export class Backend implements backendInterface {
@@ -145,6 +163,26 @@ export class Backend implements backendInterface {
             ];
         }
     }
+    async createGroup(arg0: string, arg1: string): Promise<[GroupId, InviteToken]> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.createGroup(arg0, arg1);
+                return [
+                    result[0],
+                    result[1]
+                ];
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.createGroup(arg0, arg1);
+            return [
+                result[0],
+                result[1]
+            ];
+        }
+    }
     async getChatInfo(arg0: ChatId, arg1: string): Promise<{
         participants: Array<string>;
         createdAt: bigint;
@@ -160,6 +198,53 @@ export class Backend implements backendInterface {
             }
         } else {
             const result = await this.actor.getChatInfo(arg0, arg1);
+            return result;
+        }
+    }
+    async getGroupByToken(arg0: InviteToken): Promise<GroupId> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getGroupByToken(arg0);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getGroupByToken(arg0);
+            return result;
+        }
+    }
+    async getGroupInfo(arg0: GroupId): Promise<{
+        participants: Array<string>;
+        name: string;
+        createdAt: bigint;
+        messageCount: bigint;
+    }> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getGroupInfo(arg0);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getGroupInfo(arg0);
+            return result;
+        }
+    }
+    async getGroupMessages(arg0: GroupId): Promise<Array<GroupMessage>> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getGroupMessages(arg0);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getGroupMessages(arg0);
             return result;
         }
     }
@@ -188,6 +273,34 @@ export class Backend implements backendInterface {
             }
         } else {
             const result = await this.actor.joinChat(arg0, arg1);
+            return result;
+        }
+    }
+    async joinGroup(arg0: InviteToken, arg1: string): Promise<GroupId> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.joinGroup(arg0, arg1);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.joinGroup(arg0, arg1);
+            return result;
+        }
+    }
+    async sendGroupMessage(arg0: GroupId, arg1: string, arg2: string): Promise<void> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.sendGroupMessage(arg0, arg1, arg2);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.sendGroupMessage(arg0, arg1, arg2);
             return result;
         }
     }

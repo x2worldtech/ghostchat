@@ -275,7 +275,8 @@ export default function ChatPage() {
               placeholder="Message..."
               autoComplete="off"
               disabled={!cryptoKey || sending}
-              className="flex-1 bg-card border border-border text-foreground px-4 py-3 text-sm font-body placeholder:text-muted-foreground/30 focus:outline-none focus:border-foreground/40 transition-colors disabled:opacity-50 min-h-[48px]"
+              style={{ fontSize: "16px" }}
+              className="flex-1 bg-card border border-border text-foreground px-4 py-3 font-body placeholder:text-muted-foreground/30 focus:outline-none focus:border-foreground/40 transition-colors disabled:opacity-50 min-h-[48px]"
             />
             <button
               type="button"

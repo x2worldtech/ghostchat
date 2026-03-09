@@ -10,6 +10,13 @@ import { IDL } from '@icp-sdk/core/candid';
 
 export const InviteToken = IDL.Text;
 export const ChatId = IDL.Text;
+export const GroupId = IDL.Text;
+export const GroupMessage = IDL.Record({
+  'id' : IDL.Text,
+  'content' : IDL.Text,
+  'timestamp' : IDL.Int,
+  'senderId' : IDL.Text,
+});
 export const EncryptedMessage = IDL.Record({
   'id' : IDL.Text,
   'ciphertext' : IDL.Text,
@@ -20,6 +27,7 @@ export const EncryptedMessage = IDL.Record({
 export const idlService = IDL.Service({
   'checkInviteToken' : IDL.Func([InviteToken], [IDL.Bool], ['query']),
   'createChat' : IDL.Func([IDL.Text], [ChatId, InviteToken], []),
+  'createGroup' : IDL.Func([IDL.Text, IDL.Text], [GroupId, InviteToken], []),
   'getChatInfo' : IDL.Func(
       [ChatId, IDL.Text],
       [
@@ -31,8 +39,24 @@ export const idlService = IDL.Service({
       ],
       [],
     ),
+  'getGroupByToken' : IDL.Func([InviteToken], [GroupId], ['query']),
+  'getGroupInfo' : IDL.Func(
+      [GroupId],
+      [
+        IDL.Record({
+          'participants' : IDL.Vec(IDL.Text),
+          'name' : IDL.Text,
+          'createdAt' : IDL.Int,
+          'messageCount' : IDL.Nat,
+        }),
+      ],
+      ['query'],
+    ),
+  'getGroupMessages' : IDL.Func([GroupId], [IDL.Vec(GroupMessage)], ['query']),
   'getMessages' : IDL.Func([ChatId, IDL.Text], [IDL.Vec(EncryptedMessage)], []),
   'joinChat' : IDL.Func([InviteToken, IDL.Text], [ChatId], []),
+  'joinGroup' : IDL.Func([InviteToken, IDL.Text], [GroupId], []),
+  'sendGroupMessage' : IDL.Func([GroupId, IDL.Text, IDL.Text], [], []),
   'sendMessage' : IDL.Func([ChatId, IDL.Text, IDL.Text], [], []),
 });
 
@@ -41,6 +65,13 @@ export const idlInitArgs = [];
 export const idlFactory = ({ IDL }) => {
   const InviteToken = IDL.Text;
   const ChatId = IDL.Text;
+  const GroupId = IDL.Text;
+  const GroupMessage = IDL.Record({
+    'id' : IDL.Text,
+    'content' : IDL.Text,
+    'timestamp' : IDL.Int,
+    'senderId' : IDL.Text,
+  });
   const EncryptedMessage = IDL.Record({
     'id' : IDL.Text,
     'ciphertext' : IDL.Text,
@@ -51,6 +82,7 @@ export const idlFactory = ({ IDL }) => {
   return IDL.Service({
     'checkInviteToken' : IDL.Func([InviteToken], [IDL.Bool], ['query']),
     'createChat' : IDL.Func([IDL.Text], [ChatId, InviteToken], []),
+    'createGroup' : IDL.Func([IDL.Text, IDL.Text], [GroupId, InviteToken], []),
     'getChatInfo' : IDL.Func(
         [ChatId, IDL.Text],
         [
@@ -62,12 +94,32 @@ export const idlFactory = ({ IDL }) => {
         ],
         [],
       ),
+    'getGroupByToken' : IDL.Func([InviteToken], [GroupId], ['query']),
+    'getGroupInfo' : IDL.Func(
+        [GroupId],
+        [
+          IDL.Record({
+            'participants' : IDL.Vec(IDL.Text),
+            'name' : IDL.Text,
+            'createdAt' : IDL.Int,
+            'messageCount' : IDL.Nat,
+          }),
+        ],
+        ['query'],
+      ),
+    'getGroupMessages' : IDL.Func(
+        [GroupId],
+        [IDL.Vec(GroupMessage)],
+        ['query'],
+      ),
     'getMessages' : IDL.Func(
         [ChatId, IDL.Text],
         [IDL.Vec(EncryptedMessage)],
         [],
       ),
     'joinChat' : IDL.Func([InviteToken, IDL.Text], [ChatId], []),
+    'joinGroup' : IDL.Func([InviteToken, IDL.Text], [GroupId], []),
+    'sendGroupMessage' : IDL.Func([GroupId, IDL.Text, IDL.Text], [], []),
     'sendMessage' : IDL.Func([ChatId, IDL.Text, IDL.Text], [], []),
   });
 };

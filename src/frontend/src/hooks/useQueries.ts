@@ -91,3 +91,78 @@ export function useSendMessage() {
     },
   });
 }
+
+// Group hooks
+
+export function useCreateGroup() {
+  const { actor } = useActor();
+  return useMutation({
+    mutationFn: async ({
+      groupName,
+      username,
+    }: { groupName: string; username: string }) => {
+      if (!actor) throw new Error("Actor not ready");
+      return actor.createGroup(groupName, username);
+    },
+  });
+}
+
+export function useJoinGroup() {
+  const { actor } = useActor();
+  return useMutation({
+    mutationFn: async ({
+      token,
+      username,
+    }: { token: string; username: string }) => {
+      if (!actor) throw new Error("Actor not ready");
+      return actor.joinGroup(token, username);
+    },
+  });
+}
+
+export function useSendGroupMessage() {
+  const { actor } = useActor();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      groupId,
+      username,
+      content,
+    }: { groupId: string; username: string; content: string }) => {
+      if (!actor) throw new Error("Actor not ready");
+      return actor.sendGroupMessage(groupId, username, content);
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: ["groupMessages", variables.groupId],
+      });
+    },
+  });
+}
+
+export function useGetGroupMessages(groupId: string, enabled: boolean) {
+  const { actor, isFetching } = useActor();
+  return useQuery({
+    queryKey: ["groupMessages", groupId],
+    queryFn: async () => {
+      if (!actor) return [];
+      return actor.getGroupMessages(groupId);
+    },
+    enabled: !!actor && !isFetching && enabled && !!groupId,
+    refetchInterval: 2000,
+    staleTime: 0,
+  });
+}
+
+export function useGetGroupInfo(groupId: string, enabled: boolean) {
+  const { actor, isFetching } = useActor();
+  return useQuery({
+    queryKey: ["groupInfo", groupId],
+    queryFn: async () => {
+      if (!actor) return null;
+      return actor.getGroupInfo(groupId);
+    },
+    enabled: !!actor && !isFetching && enabled && !!groupId,
+    refetchInterval: 5000,
+  });
+}

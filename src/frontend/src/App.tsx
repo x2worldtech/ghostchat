@@ -8,6 +8,9 @@ import {
 } from "@tanstack/react-router";
 import ChatPage from "./pages/ChatPage";
 import CreateChatPage from "./pages/CreateChatPage";
+import CreateGroupPage from "./pages/CreateGroupPage";
+import GroupChatPage from "./pages/GroupChatPage";
+import GroupJoinPage from "./pages/GroupJoinPage";
 import HomePage from "./pages/HomePage";
 import JoinPage from "./pages/JoinPage";
 
@@ -38,7 +41,7 @@ const homeRoute = createRoute({
   component: HomePage,
 });
 
-const createRoute_ = createRoute({
+const createChatRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/create",
   component: CreateChatPage,
@@ -56,12 +59,33 @@ const chatRoute = createRoute({
   component: ChatPage,
 });
 
+const createGroupRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/create-group",
+  component: CreateGroupPage,
+});
+
+const groupJoinRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/group-join/$token",
+  component: GroupJoinPage,
+});
+
+const groupChatRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/group/$groupId",
+  component: GroupChatPage,
+});
+
 // Router
 const routeTree = rootRoute.addChildren([
   homeRoute,
-  createRoute_,
+  createChatRoute,
   joinRoute,
   chatRoute,
+  createGroupRoute,
+  groupJoinRoute,
+  groupChatRoute,
 ]);
 
 const router = createRouter({ routeTree });

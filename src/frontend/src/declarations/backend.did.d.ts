@@ -17,10 +17,18 @@ export interface EncryptedMessage {
   'timestamp' : bigint,
   'senderId' : string,
 }
+export type GroupId = string;
+export interface GroupMessage {
+  'id' : string,
+  'content' : string,
+  'timestamp' : bigint,
+  'senderId' : string,
+}
 export type InviteToken = string;
 export interface _SERVICE {
   'checkInviteToken' : ActorMethod<[InviteToken], boolean>,
   'createChat' : ActorMethod<[string], [ChatId, InviteToken]>,
+  'createGroup' : ActorMethod<[string, string], [GroupId, InviteToken]>,
   'getChatInfo' : ActorMethod<
     [ChatId, string],
     {
@@ -29,8 +37,21 @@ export interface _SERVICE {
       'messageCount' : bigint,
     }
   >,
+  'getGroupByToken' : ActorMethod<[InviteToken], GroupId>,
+  'getGroupInfo' : ActorMethod<
+    [GroupId],
+    {
+      'participants' : Array<string>,
+      'name' : string,
+      'createdAt' : bigint,
+      'messageCount' : bigint,
+    }
+  >,
+  'getGroupMessages' : ActorMethod<[GroupId], Array<GroupMessage>>,
   'getMessages' : ActorMethod<[ChatId, string], Array<EncryptedMessage>>,
   'joinChat' : ActorMethod<[InviteToken, string], ChatId>,
+  'joinGroup' : ActorMethod<[InviteToken, string], GroupId>,
+  'sendGroupMessage' : ActorMethod<[GroupId, string, string], undefined>,
   'sendMessage' : ActorMethod<[ChatId, string, string], undefined>,
 }
 export declare const idlService: IDL.ServiceClass;
