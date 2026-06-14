@@ -2,16 +2,34 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Check, Copy, ExternalLink, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  ExternalLink,
+  Lock,
+  RefreshCw,
+  Users,
+} from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 import { useCreateGroup } from "../hooks/useQueries";
+import {
+  buildProtectedFragment,
+  deriveKeyFromPassword,
+  exportKeyToBase64,
+  generateEncryptionKey,
+  generatePassword,
+  generateSalt,
+  makeVerifier,
+} from "../lib/crypto";
 
 interface SavedGroup {
   groupId: string;
   username: string;
   token: string;
   groupName: string;
+  keyBase64: string;
 }
 
 function getSavedGroups(): SavedGroup[] {
@@ -38,33 +56,57 @@ export default function CreateGroupPage() {
   const createGroup = useCreateGroup();
   const [groupName, setGroupName] = useState("");
   const [username, setUsername] = useState("");
+  const [usePassword, setUsePassword] = useState(false);
+  const [password, setPassword] = useState("");
+  const [pwCopied, setPwCopied] = useState(false);
   const [result, setResult] = useState<{
     groupId: string;
     token: string;
     groupName: string;
+    fragment: string;
+    password: string;
   } | null>(null);
   const [copied, setCopied] = useState(false);
 
   const inviteLink = result
-    ? `${window.location.origin}/group-join/${result.token}`
+    ? `${window.location.origin}/group-join/${result.token}#${result.fragment}`
     : "";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!groupName.trim() || !username.trim()) return;
+    if (usePassword && !password.trim()) return;
     try {
       const [groupId, token] = await createGroup.mutateAsync({
         groupName: groupName.trim(),
         username: username.trim(),
       });
-      const saved = {
+      let keyBase64: string;
+      let fragment: string;
+      if (usePassword) {
+        const salt = generateSalt();
+        const derived = await deriveKeyFromPassword(password.trim(), salt);
+        keyBase64 = await exportKeyToBase64(derived);
+        const verifier = await makeVerifier(derived);
+        fragment = buildProtectedFragment(salt, verifier);
+      } else {
+        keyBase64 = await generateEncryptionKey();
+        fragment = keyBase64;
+      }
+      saveGroup({
         groupId,
         username: username.trim(),
         token,
         groupName: groupName.trim(),
-      };
-      saveGroup(saved);
-      setResult({ groupId, token, groupName: groupName.trim() });
+        keyBase64,
+      });
+      setResult({
+        groupId,
+        token,
+        groupName: groupName.trim(),
+        fragment,
+        password: usePassword ? password.trim() : "",
+      });
     } catch {
       // error handled by mutation state
     }
@@ -74,6 +116,13 @@ export default function CreateGroupPage() {
     await navigator.clipboard.writeText(inviteLink);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleCopyPassword = async () => {
+    if (!result?.password) return;
+    await navigator.clipboard.writeText(result.password);
+    setPwCopied(true);
+    setTimeout(() => setPwCopied(false), 2000);
   };
 
   const handleOpenGroup = () => {
@@ -152,6 +201,52 @@ export default function CreateGroupPage() {
                 />
               </div>
 
+              <div className="flex flex-col gap-2">
+                <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    data-ocid="create_group.password_toggle"
+                    checked={usePassword}
+                    onChange={(e) => setUsePassword(e.target.checked)}
+                    className="w-4 h-4 accent-foreground"
+                  />
+                  <span className="font-body text-xs text-foreground flex items-center gap-1.5">
+                    <Lock size={12} className="text-muted-foreground" />
+                    Protect with a password
+                  </span>
+                </label>
+                {usePassword && (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex gap-2">
+                      <Input
+                        data-ocid="create_group.password_input"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter or generate"
+                        autoComplete="off"
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        className="flex-1 min-w-0 bg-card border-border font-mono text-xs text-foreground placeholder:text-muted-foreground/40 rounded-none h-11"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPassword(generatePassword())}
+                        aria-label="Generate password"
+                        className="shrink-0 flex items-center gap-1.5 border border-border px-3 text-[10px] tracking-widest uppercase text-muted-foreground hover:text-foreground hover:border-foreground/50 transition-colors"
+                      >
+                        <RefreshCw size={12} /> Generate
+                      </button>
+                    </div>
+                    <p className="font-body text-[10px] text-muted-foreground/60 leading-relaxed">
+                      Everyone joining needs this password in addition to the
+                      link. Never stored or sent to the server. Share it
+                      separately — there is no recovery if it's lost.
+                    </p>
+                  </div>
+                )}
+              </div>
+
               {createGroup.isError && (
                 <p className="text-sm text-destructive font-body">
                   Failed to create group. Please try again.
@@ -162,7 +257,10 @@ export default function CreateGroupPage() {
                 type="submit"
                 data-ocid="create_group.submit_button"
                 disabled={
-                  createGroup.isPending || !groupName.trim() || !username.trim()
+                  createGroup.isPending ||
+                  !groupName.trim() ||
+                  !username.trim() ||
+                  (usePassword && !password.trim())
                 }
                 className="w-full bg-primary text-primary-foreground font-body text-sm font-medium tracking-wide py-4 h-12 rounded-none uppercase transition-all hover:bg-primary/90 active:scale-[0.98]"
               >
@@ -217,6 +315,35 @@ export default function CreateGroupPage() {
                   ⚠️ Save this link — it's the only way back to this group
                 </p>
               </div>
+
+              {result.password && (
+                <div className="flex flex-col gap-3 p-4 bg-card border border-border">
+                  <p className="font-body text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Lock className="w-3 h-3" /> Password — share separately
+                  </p>
+                  <p className="font-mono text-sm text-foreground break-all leading-relaxed">
+                    {result.password}
+                  </p>
+                  <button
+                    type="button"
+                    data-ocid="create_group.copy_password_button"
+                    onClick={handleCopyPassword}
+                    className="flex items-center gap-2 text-sm font-body text-muted-foreground hover:text-foreground transition-colors mt-1"
+                  >
+                    {pwCopied ? (
+                      <>
+                        <Check className="w-4 h-4 text-primary" />
+                        <span className="text-primary">Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4" />
+                        <span>Copy Password</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
 
               <Button
                 type="button"

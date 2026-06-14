@@ -89,11 +89,13 @@ export class ExternalBlob {
         return this;
     }
 }
-export interface EncryptedMessage {
-    id: string;
-    ciphertext: string;
-    timestamp: bigint;
-    senderId: string;
+export interface Chat {
+    id: ChatId;
+    encryptedMessages: Array<EncryptedMessage>;
+    inviteToken: InviteToken;
+    participants: Array<string>;
+    createdAt: bigint;
+    linkUsed: boolean;
 }
 export interface GroupMessage {
     id: string;
@@ -103,8 +105,26 @@ export interface GroupMessage {
 }
 export type ChatId = string;
 export type InviteToken = string;
+export interface EncryptedMessage {
+    id: string;
+    ciphertext: string;
+    timestamp: bigint;
+    senderId: string;
+}
+export interface Group {
+    id: GroupId;
+    inviteToken: InviteToken;
+    participants: Array<string>;
+    messages: Array<GroupMessage>;
+    name: string;
+    createdAt: bigint;
+}
 export type GroupId = string;
 export interface backendInterface {
+    __Management(): Promise<Principal>;
+    __chatMap(ko: ChatId | null, count: bigint | null): Promise<Array<[ChatId, Chat]>>;
+    __groupMap(ko: GroupId | null, count: bigint | null): Promise<Array<[GroupId, Group]>>;
+    __nextId(): Promise<bigint>;
     checkInviteToken(inviteToken: InviteToken): Promise<boolean>;
     createChat(username: string): Promise<[ChatId, InviteToken]>;
     createGroup(groupName: string, username: string): Promise<[GroupId, InviteToken]>;
@@ -121,14 +141,83 @@ export interface backendInterface {
         messageCount: bigint;
     }>;
     getGroupMessages(groupId: GroupId): Promise<Array<GroupMessage>>;
+    getGroupMessagesRange(groupId: GroupId, offset: bigint, limit: bigint): Promise<{
+        total: bigint;
+        messages: Array<GroupMessage>;
+    }>;
+    getGroupMessagesSince(groupId: GroupId, fromIndex: bigint): Promise<Array<GroupMessage>>;
     getMessages(chatId: ChatId, username: string): Promise<Array<EncryptedMessage>>;
+    getMessagesRange(chatId: ChatId, username: string, offset: bigint, limit: bigint): Promise<{
+        total: bigint;
+        messages: Array<EncryptedMessage>;
+    }>;
+    getMessagesSince(chatId: ChatId, username: string, fromIndex: bigint): Promise<Array<EncryptedMessage>>;
     joinChat(inviteToken: InviteToken, username: string): Promise<ChatId>;
     joinGroup(inviteToken: InviteToken, username: string): Promise<GroupId>;
+    leaveChat(chatId: ChatId, username: string): Promise<void>;
+    leaveGroup(groupId: GroupId, username: string): Promise<void>;
     sendGroupMessage(groupId: GroupId, username: string, content: string): Promise<void>;
     sendMessage(chatId: ChatId, username: string, ciphertext: string): Promise<void>;
 }
+import type { ChatId as _ChatId, GroupId as _GroupId } from "./declarations/backend.did.d.ts";
 export class Backend implements backendInterface {
     constructor(private actor: ActorSubclass<_SERVICE>, private _uploadFile: (file: ExternalBlob) => Promise<Uint8Array>, private _downloadFile: (file: Uint8Array) => Promise<ExternalBlob>, private processError?: (error: unknown) => never){}
+    async __Management(): Promise<Principal> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.__Management();
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.__Management();
+            return result;
+        }
+    }
+    async __chatMap(arg0: ChatId | null, arg1: bigint | null): Promise<Array<[ChatId, Chat]>> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.__chatMap(to_candid_opt_n1(this._uploadFile, this._downloadFile, arg0), to_candid_opt_n2(this._uploadFile, this._downloadFile, arg1));
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.__chatMap(to_candid_opt_n1(this._uploadFile, this._downloadFile, arg0), to_candid_opt_n2(this._uploadFile, this._downloadFile, arg1));
+            return result;
+        }
+    }
+    async __groupMap(arg0: GroupId | null, arg1: bigint | null): Promise<Array<[GroupId, Group]>> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.__groupMap(to_candid_opt_n3(this._uploadFile, this._downloadFile, arg0), to_candid_opt_n2(this._uploadFile, this._downloadFile, arg1));
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.__groupMap(to_candid_opt_n3(this._uploadFile, this._downloadFile, arg0), to_candid_opt_n2(this._uploadFile, this._downloadFile, arg1));
+            return result;
+        }
+    }
+    async __nextId(): Promise<bigint> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.__nextId();
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.__nextId();
+            return result;
+        }
+    }
     async checkInviteToken(arg0: InviteToken): Promise<boolean> {
         if (this.processError) {
             try {
@@ -248,6 +337,37 @@ export class Backend implements backendInterface {
             return result;
         }
     }
+    async getGroupMessagesRange(arg0: GroupId, arg1: bigint, arg2: bigint): Promise<{
+        total: bigint;
+        messages: Array<GroupMessage>;
+    }> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getGroupMessagesRange(arg0, arg1, arg2);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getGroupMessagesRange(arg0, arg1, arg2);
+            return result;
+        }
+    }
+    async getGroupMessagesSince(arg0: GroupId, arg1: bigint): Promise<Array<GroupMessage>> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getGroupMessagesSince(arg0, arg1);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getGroupMessagesSince(arg0, arg1);
+            return result;
+        }
+    }
     async getMessages(arg0: ChatId, arg1: string): Promise<Array<EncryptedMessage>> {
         if (this.processError) {
             try {
@@ -259,6 +379,37 @@ export class Backend implements backendInterface {
             }
         } else {
             const result = await this.actor.getMessages(arg0, arg1);
+            return result;
+        }
+    }
+    async getMessagesRange(arg0: ChatId, arg1: string, arg2: bigint, arg3: bigint): Promise<{
+        total: bigint;
+        messages: Array<EncryptedMessage>;
+    }> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getMessagesRange(arg0, arg1, arg2, arg3);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getMessagesRange(arg0, arg1, arg2, arg3);
+            return result;
+        }
+    }
+    async getMessagesSince(arg0: ChatId, arg1: string, arg2: bigint): Promise<Array<EncryptedMessage>> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.getMessagesSince(arg0, arg1, arg2);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.getMessagesSince(arg0, arg1, arg2);
             return result;
         }
     }
@@ -290,6 +441,34 @@ export class Backend implements backendInterface {
             return result;
         }
     }
+    async leaveChat(arg0: ChatId, arg1: string): Promise<void> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.leaveChat(arg0, arg1);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.leaveChat(arg0, arg1);
+            return result;
+        }
+    }
+    async leaveGroup(arg0: GroupId, arg1: string): Promise<void> {
+        if (this.processError) {
+            try {
+                const result = await this.actor.leaveGroup(arg0, arg1);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await this.actor.leaveGroup(arg0, arg1);
+            return result;
+        }
+    }
     async sendGroupMessage(arg0: GroupId, arg1: string, arg2: string): Promise<void> {
         if (this.processError) {
             try {
@@ -318,6 +497,15 @@ export class Backend implements backendInterface {
             return result;
         }
     }
+}
+function to_candid_opt_n1(_uploadFile: (file: ExternalBlob) => Promise<Uint8Array>, _downloadFile: (file: Uint8Array) => Promise<ExternalBlob>, value: ChatId | null): [] | [_ChatId] {
+    return value === null ? candid_none() : candid_some(value);
+}
+function to_candid_opt_n2(_uploadFile: (file: ExternalBlob) => Promise<Uint8Array>, _downloadFile: (file: Uint8Array) => Promise<ExternalBlob>, value: bigint | null): [] | [bigint] {
+    return value === null ? candid_none() : candid_some(value);
+}
+function to_candid_opt_n3(_uploadFile: (file: ExternalBlob) => Promise<Uint8Array>, _downloadFile: (file: Uint8Array) => Promise<ExternalBlob>, value: GroupId | null): [] | [_GroupId] {
+    return value === null ? candid_none() : candid_some(value);
 }
 export interface CreateActorOptions {
     agent?: Agent;

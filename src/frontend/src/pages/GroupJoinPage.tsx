@@ -1,16 +1,23 @@
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { ArrowLeft, Loader2, Users } from "lucide-react";
+import { ArrowLeft, Loader2, Lock, Users } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { useJoinGroup } from "../hooks/useQueries";
+import {
+  checkPassword,
+  exportKeyToBase64,
+  isProtectedFragment,
+  parseProtectedFragment,
+} from "../lib/crypto";
 
 interface SavedGroup {
   groupId: string;
   username: string;
   token: string;
   groupName: string;
+  keyBase64: string;
 }
 
 function getSavedGroups(): SavedGroup[] {
@@ -38,6 +45,14 @@ export default function GroupJoinPage() {
   const joinGroup = useJoinGroup();
   const [username, setUsername] = useState("");
   const [isReturning, setIsReturning] = useState(false);
+  const [keyBase64, setKeyBase64] = useState<string | null>(null);
+  const [keyMissing, setKeyMissing] = useState(false);
+  const [isProtected, setIsProtected] = useState(false);
+  const [salt, setSalt] = useState("");
+  const [verifier, setVerifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [pwError, setPwError] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
   useEffect(() => {
     const saved = getSavedGroups().find((g) => g.token === token);
@@ -45,23 +60,63 @@ export default function GroupJoinPage() {
       setUsername(saved.username);
       setIsReturning(true);
     }
+    // The key (or, in password mode, the salt) travels in the URL fragment and
+    // is never sent to the server. Returning members already hold the derived
+    // key locally, so they can skip the password prompt.
+    const fragment = window.location.hash.slice(1);
+    if (fragment && isProtectedFragment(fragment)) {
+      const parsed = parseProtectedFragment(fragment);
+      if (parsed) {
+        setIsProtected(true);
+        setSalt(parsed.salt);
+        setVerifier(parsed.verifier);
+        if (saved?.keyBase64) setKeyBase64(saved.keyBase64);
+      } else {
+        setKeyMissing(true);
+      }
+      return;
+    }
+    const effectiveKey = fragment || saved?.keyBase64 || "";
+    if (effectiveKey) {
+      setKeyBase64(effectiveKey);
+    } else {
+      setKeyMissing(true);
+    }
   }, [token]);
+
+  const needsPassword = isProtected && !keyBase64;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim()) return;
+    let effectiveKey = keyBase64;
+    if (needsPassword) {
+      if (!password.trim()) {
+        setPwError(true);
+        return;
+      }
+      setVerifying(true);
+      const derived = await checkPassword(password.trim(), salt, verifier);
+      setVerifying(false);
+      if (!derived) {
+        setPwError(true);
+        return;
+      }
+      effectiveKey = await exportKeyToBase64(derived);
+    }
+    if (!effectiveKey) return;
     try {
       const groupId = await joinGroup.mutateAsync({
         token,
         username: username.trim(),
       });
-      // We need groupName — fetch from getGroupInfo after joining, or save with empty name
       const saved = getSavedGroups().find((g) => g.groupId === groupId);
       saveGroup({
         groupId,
         username: username.trim(),
         token,
         groupName: saved?.groupName ?? "",
+        keyBase64: effectiveKey,
       });
       navigate({ to: "/group/$groupId", params: { groupId } });
     } catch {
@@ -108,6 +163,18 @@ export default function GroupJoinPage() {
               </div>
             )}
 
+            {keyMissing && (
+              <div className="p-3 bg-card border border-destructive/50">
+                <p className="font-body text-sm text-destructive">
+                  Encryption key missing
+                </p>
+                <p className="font-body text-xs text-muted-foreground mt-1">
+                  Open the full invite link you were sent — it carries the key
+                  needed to read this group.
+                </p>
+              </div>
+            )}
+
             <div className="flex flex-col gap-2">
               <Label
                 htmlFor="username"
@@ -127,6 +194,37 @@ export default function GroupJoinPage() {
               />
             </div>
 
+            {needsPassword && (
+              <div className="flex flex-col gap-2">
+                <Label
+                  htmlFor="group-join-password"
+                  className="font-body text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5"
+                >
+                  <Lock className="w-3 h-3" /> Password
+                </Label>
+                <Input
+                  id="group-join-password"
+                  data-ocid="group_join.password_input"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setPwError(false);
+                  }}
+                  placeholder="Password from the sender"
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="bg-card border-border font-mono text-sm text-foreground placeholder:text-muted-foreground/40 rounded-none h-12"
+                />
+                <p className="font-body text-[10px] text-muted-foreground/60 leading-relaxed">
+                  {pwError
+                    ? "That password doesn't match this link."
+                    : "This group is password-protected. Ask whoever invited you — it was shared separately from the link."}
+                </p>
+              </div>
+            )}
+
             {joinGroup.isError && (
               <p
                 data-ocid="group_join.error_state"
@@ -139,10 +237,20 @@ export default function GroupJoinPage() {
             <button
               type="submit"
               data-ocid="group_join.submit_button"
-              disabled={joinGroup.isPending || !username.trim()}
+              disabled={
+                joinGroup.isPending ||
+                verifying ||
+                !username.trim() ||
+                (needsPassword ? !password.trim() : !keyBase64)
+              }
               className="w-full bg-primary text-primary-foreground font-body text-sm font-medium tracking-wide py-4 h-12 uppercase transition-all hover:bg-primary/90 active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
             >
-              {joinGroup.isPending ? (
+              {verifying ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Checking...
+                </>
+              ) : joinGroup.isPending ? (
                 <>
                   <Loader2
                     data-ocid="group_join.loading_state"

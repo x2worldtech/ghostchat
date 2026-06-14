@@ -10,12 +10,28 @@ import type { ActorMethod } from '@icp-sdk/core/agent';
 import type { IDL } from '@icp-sdk/core/candid';
 import type { Principal } from '@icp-sdk/core/principal';
 
+export interface Chat {
+  'id' : ChatId,
+  'encryptedMessages' : Array<EncryptedMessage>,
+  'inviteToken' : InviteToken,
+  'participants' : Array<string>,
+  'createdAt' : bigint,
+  'linkUsed' : boolean,
+}
 export type ChatId = string;
 export interface EncryptedMessage {
   'id' : string,
   'ciphertext' : string,
   'timestamp' : bigint,
   'senderId' : string,
+}
+export interface Group {
+  'id' : GroupId,
+  'inviteToken' : InviteToken,
+  'participants' : Array<string>,
+  'messages' : Array<GroupMessage>,
+  'name' : string,
+  'createdAt' : bigint,
 }
 export type GroupId = string;
 export interface GroupMessage {
@@ -26,6 +42,16 @@ export interface GroupMessage {
 }
 export type InviteToken = string;
 export interface _SERVICE {
+  '__Management' : ActorMethod<[], Principal>,
+  '__chatMap' : ActorMethod<
+    [[] | [ChatId], [] | [bigint]],
+    Array<[ChatId, Chat]>
+  >,
+  '__groupMap' : ActorMethod<
+    [[] | [GroupId], [] | [bigint]],
+    Array<[GroupId, Group]>
+  >,
+  '__nextId' : ActorMethod<[], bigint>,
   'checkInviteToken' : ActorMethod<[InviteToken], boolean>,
   'createChat' : ActorMethod<[string], [ChatId, InviteToken]>,
   'createGroup' : ActorMethod<[string, string], [GroupId, InviteToken]>,
@@ -48,9 +74,24 @@ export interface _SERVICE {
     }
   >,
   'getGroupMessages' : ActorMethod<[GroupId], Array<GroupMessage>>,
+  'getGroupMessagesRange' : ActorMethod<
+    [GroupId, bigint, bigint],
+    { 'total' : bigint, 'messages' : Array<GroupMessage> }
+  >,
+  'getGroupMessagesSince' : ActorMethod<[GroupId, bigint], Array<GroupMessage>>,
   'getMessages' : ActorMethod<[ChatId, string], Array<EncryptedMessage>>,
+  'getMessagesRange' : ActorMethod<
+    [ChatId, string, bigint, bigint],
+    { 'total' : bigint, 'messages' : Array<EncryptedMessage> }
+  >,
+  'getMessagesSince' : ActorMethod<
+    [ChatId, string, bigint],
+    Array<EncryptedMessage>
+  >,
   'joinChat' : ActorMethod<[InviteToken, string], ChatId>,
   'joinGroup' : ActorMethod<[InviteToken, string], GroupId>,
+  'leaveChat' : ActorMethod<[ChatId, string], undefined>,
+  'leaveGroup' : ActorMethod<[GroupId, string], undefined>,
   'sendGroupMessage' : ActorMethod<[GroupId, string, string], undefined>,
   'sendMessage' : ActorMethod<[ChatId, string, string], undefined>,
 }

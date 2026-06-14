@@ -7,11 +7,13 @@ export interface None {
     __kind__: "None";
 }
 export type Option<T> = Some<T> | None;
-export interface EncryptedMessage {
-    id: string;
-    ciphertext: string;
-    timestamp: bigint;
-    senderId: string;
+export interface Chat {
+    id: ChatId;
+    encryptedMessages: Array<EncryptedMessage>;
+    inviteToken: InviteToken;
+    participants: Array<string>;
+    createdAt: bigint;
+    linkUsed: boolean;
 }
 export interface GroupMessage {
     id: string;
@@ -21,6 +23,20 @@ export interface GroupMessage {
 }
 export type ChatId = string;
 export type InviteToken = string;
+export interface EncryptedMessage {
+    id: string;
+    ciphertext: string;
+    timestamp: bigint;
+    senderId: string;
+}
+export interface Group {
+    id: GroupId;
+    inviteToken: InviteToken;
+    participants: Array<string>;
+    messages: Array<GroupMessage>;
+    name: string;
+    createdAt: bigint;
+}
 export type GroupId = string;
 export interface backendInterface {
     checkInviteToken(inviteToken: InviteToken): Promise<boolean>;
@@ -39,9 +55,15 @@ export interface backendInterface {
         messageCount: bigint;
     }>;
     getGroupMessages(groupId: GroupId): Promise<Array<GroupMessage>>;
+    getGroupMessagesSince(groupId: GroupId, fromIndex: bigint): Promise<Array<GroupMessage>>;
+    getGroupMessagesRange(groupId: GroupId, offset: bigint, limit: bigint): Promise<{ messages: Array<GroupMessage>; total: bigint }>;
     getMessages(chatId: ChatId, username: string): Promise<Array<EncryptedMessage>>;
+    getMessagesSince(chatId: ChatId, username: string, fromIndex: bigint): Promise<Array<EncryptedMessage>>;
+    getMessagesRange(chatId: ChatId, username: string, offset: bigint, limit: bigint): Promise<{ messages: Array<EncryptedMessage>; total: bigint }>;
     joinChat(inviteToken: InviteToken, username: string): Promise<ChatId>;
     joinGroup(inviteToken: InviteToken, username: string): Promise<GroupId>;
+    leaveChat(chatId: ChatId, username: string): Promise<void>;
+    leaveGroup(groupId: GroupId, username: string): Promise<void>;
     sendGroupMessage(groupId: GroupId, username: string, content: string): Promise<void>;
     sendMessage(chatId: ChatId, username: string, ciphertext: string): Promise<void>;
 }

@@ -1,15 +1,34 @@
 import { useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeft, Check, Copy, Loader2 } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  Copy,
+  Loader2,
+  Lock,
+  RefreshCw,
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useCreateChat } from "../hooks/useQueries";
-import { generateEncryptionKey } from "../lib/crypto";
+import {
+  buildProtectedFragment,
+  deriveKeyFromPassword,
+  exportKeyToBase64,
+  generateEncryptionKey,
+  generatePassword,
+  generateSalt,
+  makeVerifier,
+} from "../lib/crypto";
 import { saveSession } from "../lib/session";
 
 export default function CreateChatPage() {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
+  const [usePassword, setUsePassword] = useState(false);
+  const [password, setPassword] = useState("");
+  const [pwCopied, setPwCopied] = useState(false);
   const [inviteLink, setInviteLink] = useState("");
   const [chatId, setChatId] = useState("");
   const [copied, setCopied] = useState(false);
@@ -17,16 +36,42 @@ export default function CreateChatPage() {
 
   const handleCreate = async () => {
     if (!username.trim()) return;
+    if (usePassword && !password.trim()) {
+      toast.error("Enter or generate a password first.");
+      return;
+    }
     try {
-      const keyBase64 = await generateEncryptionKey();
       const [newChatId, token] = await createChat.mutateAsync(username.trim());
       const host = window.location.origin;
-      const link = `${host}/join/${token}#${keyBase64}`;
+      let keyBase64: string;
+      let fragment: string;
+      if (usePassword) {
+        const salt = generateSalt();
+        const derived = await deriveKeyFromPassword(password.trim(), salt);
+        keyBase64 = await exportKeyToBase64(derived);
+        const verifier = await makeVerifier(derived);
+        fragment = buildProtectedFragment(salt, verifier);
+      } else {
+        keyBase64 = await generateEncryptionKey();
+        fragment = keyBase64;
+      }
+      const link = `${host}/join/${token}#${fragment}`;
       setChatId(newChatId);
       setInviteLink(link);
       saveSession(newChatId, username.trim(), keyBase64);
     } catch {
       toast.error("Failed to create chat. Please try again.");
+    }
+  };
+
+  const handleCopyPassword = async () => {
+    try {
+      await navigator.clipboard.writeText(password);
+      setPwCopied(true);
+      toast.success("Password copied");
+      setTimeout(() => setPwCopied(false), 2000);
+    } catch {
+      toast.error("Failed to copy");
     }
   };
 
@@ -104,6 +149,65 @@ export default function CreateChatPage() {
                   />
                 </div>
 
+                <div className="mt-6 space-y-3">
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      data-ocid="create.password_toggle"
+                      checked={usePassword}
+                      onChange={(e) => setUsePassword(e.target.checked)}
+                      className="w-4 h-4 accent-foreground"
+                    />
+                    <span className="text-xs text-foreground tracking-wide flex items-center gap-1.5">
+                      <Lock size={12} className="text-muted-foreground" />
+                      Protect with a password
+                    </span>
+                  </label>
+
+                  {usePassword && (
+                    <div className="space-y-2 pl-0.5">
+                      <div className="flex gap-2">
+                        <input
+                          data-ocid="create.password_input"
+                          type="text"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="Enter or generate"
+                          autoComplete="off"
+                          autoCapitalize="off"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          className="flex-1 min-w-0 bg-card text-foreground border border-border px-3 py-2.5 text-xs font-mono placeholder:text-muted-foreground/40 focus:outline-none focus:border-foreground/50 transition-colors"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setPassword(generatePassword())}
+                          aria-label="Generate password"
+                          className="shrink-0 flex items-center gap-1.5 border border-border px-3 text-[10px] tracking-widest uppercase text-muted-foreground hover:text-foreground hover:border-foreground/50 transition-colors"
+                        >
+                          <RefreshCw size={12} />
+                          Generate
+                        </button>
+                      </div>
+                      {password && (
+                        <button
+                          type="button"
+                          onClick={handleCopyPassword}
+                          className="flex items-center gap-1.5 text-[10px] tracking-widest uppercase text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          {pwCopied ? <Check size={11} /> : <Copy size={11} />}
+                          {pwCopied ? "Copied" : "Copy password"}
+                        </button>
+                      )}
+                      <p className="text-[10px] text-muted-foreground/60 leading-relaxed">
+                        Needed to read this chat, in addition to the link. Never
+                        stored or sent to the server. Share it on a separate
+                        channel — there is no recovery if it's lost.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
                 <div className="mt-6">
                   <button
                     type="button"
@@ -159,7 +263,9 @@ export default function CreateChatPage() {
                     <strong className="text-foreground font-medium">
                       This link works only once.
                     </strong>{" "}
-                    Share it directly with the person you want to invite.
+                    {usePassword
+                      ? "The other person also needs the password below — send it on a separate channel."
+                      : "Share it directly with the person you want to invite."}
                   </p>
                 </div>
 
@@ -175,6 +281,25 @@ export default function CreateChatPage() {
                     {inviteLink}
                   </p>
                 </div>
+
+                {usePassword && (
+                  <div className="bg-card border border-border p-4 mb-4">
+                    <p className="text-[10px] text-muted-foreground tracking-widest uppercase mb-2 flex items-center gap-1.5">
+                      <Lock size={11} /> Password — share separately
+                    </p>
+                    <p className="text-sm text-foreground break-all font-mono leading-relaxed mb-3">
+                      {password}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleCopyPassword}
+                      className="flex items-center gap-1.5 text-[10px] tracking-widest uppercase text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      {pwCopied ? <Check size={11} /> : <Copy size={11} />}
+                      {pwCopied ? "Copied" : "Copy password"}
+                    </button>
+                  </div>
+                )}
 
                 {/* Copy button */}
                 <button
@@ -205,8 +330,8 @@ export default function CreateChatPage() {
                 </button>
 
                 <p className="text-center text-[11px] text-muted-foreground/50 mt-6">
-                  You can open the chat once someone has followed your invite
-                  link.
+                  You can open the chat now — your guest appears once they
+                  follow the link.
                 </p>
               </motion.div>
             )}

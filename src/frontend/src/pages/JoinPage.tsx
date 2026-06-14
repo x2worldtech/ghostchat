@@ -1,9 +1,15 @@
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2, Lock } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useCheckInviteToken, useJoinChat } from "../hooks/useQueries";
+import {
+  checkPassword,
+  exportKeyToBase64,
+  isProtectedFragment,
+  parseProtectedFragment,
+} from "../lib/crypto";
 import { saveSession } from "../lib/session";
 
 export default function JoinPage() {
@@ -12,12 +18,29 @@ export default function JoinPage() {
   const [username, setUsername] = useState("");
   const [keyBase64, setKeyBase64] = useState<string | null>(null);
   const [fragmentError, setFragmentError] = useState(false);
+  const [isProtected, setIsProtected] = useState(false);
+  const [salt, setSalt] = useState("");
+  const [verifier, setVerifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [pwError, setPwError] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
-  // Extract encryption key from URL fragment
+  // Read the URL fragment: either a raw key, or a password-protected salt.
   useEffect(() => {
     const fragment = window.location.hash.slice(1);
     if (!fragment) {
       setFragmentError(true);
+      return;
+    }
+    if (isProtectedFragment(fragment)) {
+      const parsed = parseProtectedFragment(fragment);
+      if (!parsed) {
+        setFragmentError(true);
+        return;
+      }
+      setIsProtected(true);
+      setSalt(parsed.salt);
+      setVerifier(parsed.verifier);
     } else {
       setKeyBase64(fragment);
     }
@@ -27,13 +50,31 @@ export default function JoinPage() {
   const joinChat = useJoinChat();
 
   const handleJoin = async () => {
-    if (!username.trim() || !keyBase64) return;
+    if (!username.trim()) return;
+    let effectiveKey = keyBase64;
+    if (isProtected) {
+      if (!password.trim()) {
+        setPwError(true);
+        return;
+      }
+      setVerifying(true);
+      const derived = await checkPassword(password.trim(), salt, verifier);
+      setVerifying(false);
+      if (!derived) {
+        setPwError(true);
+        toast.error("Wrong password for this link.");
+        return;
+      }
+      // Verified locally — safe to consume the one-time invite now.
+      effectiveKey = await exportKeyToBase64(derived);
+    }
+    if (!effectiveKey) return;
     try {
       const chatId = await joinChat.mutateAsync({
         token,
         username: username.trim(),
       });
-      saveSession(chatId, username.trim(), keyBase64);
+      saveSession(chatId, username.trim(), effectiveKey);
       navigate({ to: "/chat/$chatId", params: { chatId } });
     } catch {
       toast.error("Failed to join. The link may be invalid.");
@@ -176,17 +217,57 @@ export default function JoinPage() {
                 />
               </div>
 
+              {isProtected && (
+                <div className="space-y-2 mt-5">
+                  <label
+                    htmlFor="join-password"
+                    className="flex items-center gap-1.5 text-xs text-muted-foreground tracking-widest uppercase mb-2"
+                  >
+                    <Lock size={12} /> Password
+                  </label>
+                  <input
+                    id="join-password"
+                    data-ocid="join.password_input"
+                    type="text"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setPwError(false);
+                    }}
+                    onKeyDown={(e) => e.key === "Enter" && handleJoin()}
+                    placeholder="Password from the sender"
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    className="w-full bg-card text-foreground border border-border px-4 py-3.5 text-sm font-mono placeholder:text-muted-foreground/40 focus:outline-none focus:border-foreground/50 transition-colors"
+                  />
+                  <p className="text-[10px] text-muted-foreground/60 leading-relaxed">
+                    {pwError
+                      ? "That password doesn't match this link."
+                      : "This chat is password-protected. Ask the sender for the password — it was shared separately."}
+                  </p>
+                </div>
+              )}
+
               <div className="mt-6">
                 <button
                   type="button"
                   data-ocid="join.submit_button"
                   onClick={handleJoin}
                   disabled={
-                    !username.trim() || joinChat.isPending || !keyBase64
+                    !username.trim() ||
+                    joinChat.isPending ||
+                    verifying ||
+                    (isProtected ? !password.trim() : !keyBase64)
                   }
                   className="w-full bg-primary text-primary-foreground font-body text-sm font-medium tracking-wide py-4 px-8 transition-all duration-200 hover:bg-primary/90 active:scale-[0.98] uppercase disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                  {joinChat.isPending ? (
+                  {verifying ? (
+                    <>
+                      <Loader2 size={15} className="animate-spin" /> Checking...
+                    </>
+                  ) : joinChat.isPending ? (
                     <>
                       <Loader2 size={15} className="animate-spin" /> Joining...
                     </>

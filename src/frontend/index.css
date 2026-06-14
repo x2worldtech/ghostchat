@@ -145,3 +145,36 @@
   padding-left: max(16px, env(safe-area-inset-left));
   padding-right: max(16px, env(safe-area-inset-right));
 }
+
+/* --- Native-app feel: no zoom, no selection ----------------------------- */
+/* Prevent iOS from auto-zooming when focusing a form field (font < 16px),
+   and stop the OS from rescaling our text. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Disable text/element selection and the long-press callout across the UI,
+   and remove double-tap zoom while still allowing scrolling. */
+body {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* Form fields stay fully editable, selectable and paste-able. */
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* 16px is the threshold below which iOS Safari zooms on focus. */
+input,
+textarea,
+select {
+  font-size: 16px !important;
+}

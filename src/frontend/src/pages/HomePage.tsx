@@ -8,6 +8,67 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { HelpCircle, MessageCircle, Shield, UserX, Users } from "lucide-react";
 import { motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+
+// "GhostChat": first 5 chars = "Ghost" (foreground), last 4 = "Chat" (muted-foreground)
+const FULL = "GhostChat";
+
+type Phase = "encoding" | "hold-encoded" | "decoding" | "hold-decoded";
+
+function useGhostNameAnimation() {
+  const [maskedCount, setMaskedCount] = useState(0);
+  const [phase, setPhase] = useState<Phase>("hold-decoded");
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+
+    if (phase === "hold-decoded") {
+      timerRef.current = setTimeout(() => setPhase("encoding"), 2000);
+    } else if (phase === "encoding") {
+      if (maskedCount < FULL.length) {
+        timerRef.current = setTimeout(() => setMaskedCount((c) => c + 1), 70);
+      } else {
+        setPhase("hold-encoded");
+      }
+    } else if (phase === "hold-encoded") {
+      timerRef.current = setTimeout(() => setPhase("decoding"), 1500);
+    } else if (phase === "decoding") {
+      if (maskedCount > 0) {
+        timerRef.current = setTimeout(() => setMaskedCount((c) => c - 1), 70);
+      } else {
+        setPhase("hold-decoded");
+      }
+    }
+
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [phase, maskedCount]);
+
+  return maskedCount;
+}
+
+// Stable keys based on position — order never changes
+const CHAR_KEYS = FULL.split("").map((_, i) => `gc-${i}`);
+
+function GhostChatTitle() {
+  const maskedCount = useGhostNameAnimation();
+
+  return (
+    <h1 className="font-display text-5xl font-semibold tracking-tight leading-none">
+      {FULL.split("").map((char, i) => {
+        const isMasked = i < maskedCount;
+        const colorClass = i < 5 ? "text-foreground" : "text-muted-foreground";
+        return (
+          <span key={CHAR_KEYS[i]} className={colorClass}>
+            {isMasked ? "*" : char}
+          </span>
+        );
+      })}
+    </h1>
+  );
+}
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -44,7 +105,7 @@ export default function HomePage() {
                 <p className="font-medium text-sm mb-1">Private Chats</p>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   Start a new chat and share the one-time link with someone. The
-                  conversation is ephemeral — once both of you leave, it's gone
+                  conversation is ephemeral — once both of you leave, it’s gone
                   forever.
                 </p>
               </div>
@@ -79,10 +140,12 @@ export default function HomePage() {
                 <Shield size={18} className="text-foreground" />
               </div>
               <div>
-                <p className="font-medium text-sm mb-1">Privacy First</p>
+                <p className="font-medium text-sm mb-1">End-to-End Encrypted</p>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  1-to-1 chats are never stored on the server. Your private
-                  conversations stay private.
+                  Messages are encrypted on your device — for both 1-to-1 and
+                  group chats. The key lives only in the invite link and is never
+                  sent to the server, so the server only ever holds data it can’t
+                  read. 1-to-1 chats are also deleted entirely when you leave.
                 </p>
               </div>
             </div>
@@ -91,7 +154,6 @@ export default function HomePage() {
       </Dialog>
 
       <main className="flex flex-col min-h-dvh bg-background">
-        {/* Top brand section */}
         <motion.div
           className="flex-1 flex flex-col items-center justify-center px-8"
           initial={{ opacity: 0 }}
@@ -105,10 +167,7 @@ export default function HomePage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.2 }}
           >
-            <h1 className="font-display text-5xl font-semibold tracking-tight text-foreground leading-none">
-              Ghost
-              <span className="text-muted-foreground">Chat</span>
-            </h1>
+            <GhostChatTitle />
           </motion.div>
 
           {/* Tagline */}
